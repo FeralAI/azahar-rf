@@ -119,8 +119,10 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
       vsync_enabled{Settings::values.use_vsync.GetValue()},
       blit_supported{
           CanBlitToSwapchain(instance.GetPhysicalDevice(), swapchain.GetSurfaceFormat().format)},
-      use_present_thread{Settings::values.async_presentation.GetValue()},
+      use_present_thread{Settings::values.async_presentation.GetValue() ||
+                         emu_window.GetWindowInfo().type == Frontend::WindowSystemType::Drm},
       is_main_window{!emu_window.isSecondary()},
+      drop_stale_frames{emu_window.GetWindowInfo().type == Frontend::WindowSystemType::Drm},
       last_render_surface{emu_window.GetWindowInfo().render_surface}, copy_meter{instance} {
 #ifdef ANDROID
     draws_into_swapchain = use_present_thread;
@@ -133,7 +135,10 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
         return;
     }
 
-    const u32 num_images = swapchain.GetImageCount();
+    // Frames are copied into the swapchain, so the pool can be larger than it.
+    // With stale frames dropped, two spare frames keep emulation from waiting
+    // on the panel unless it runs over twice the panel's refresh rate.
+    const u32 num_images = swapchain.GetImageCount() + (drop_stale_frames ? 2 : 0);
     const vk::Device device = instance.GetDevice();
 
     const vk::CommandPoolCreateInfo pool_info = {
@@ -659,6 +664,12 @@ void PresentWindow::PresentThread(std::stop_token token) {
         // Take the frame and notify anyone waiting
         Frame* frame = present_queue.front();
         present_queue.pop();
+        while (drop_stale_frames && !present_queue.empty()) {
+            // A newer frame is ready: skip this one rather than wait a vblank for it.
+            DropFrame(frame);
+            frame = present_queue.front();
+            present_queue.pop();
+        }
         frame_cv.notify_one();
 
         // By exchanging the lock ownership we take the swapchain lock
@@ -673,6 +684,28 @@ void PresentWindow::PresentThread(std::stop_token token) {
         free_queue.push(frame);
         free_cv.notify_one();
     }
+}
+
+void PresentWindow::DropFrame(Frame* frame) {
+    // Consume its render_ready signal and signal present_done as a present would.
+    static constexpr vk::PipelineStageFlags wait_stage = vk::PipelineStageFlagBits::eAllCommands;
+    const vk::SubmitInfo submit_info = {
+        .waitSemaphoreCount = 1u,
+        .pWaitSemaphores = &frame->render_ready,
+        .pWaitDstStageMask = &wait_stage,
+    };
+    {
+        std::scoped_lock submit_lock{scheduler.submit_mutex};
+        try {
+            graphics_queue.submit(submit_info, frame->present_done);
+        } catch (vk::DeviceLostError& err) {
+            LOG_CRITICAL(Render_Vulkan, "Device lost dropping a frame: {}", err.what());
+            UNREACHABLE();
+        }
+    }
+    std::scoped_lock fl{free_mutex};
+    free_queue.push(frame);
+    free_cv.notify_one();
 }
 
 void PresentWindow::DirectPresentThread(std::stop_token token) {

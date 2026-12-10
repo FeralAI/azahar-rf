@@ -18,6 +18,9 @@ if [ "$GITHUB_REF_TYPE" == "tag" ]; then
     export EXTRA_CMAKE_FLAGS=("${EXTRA_CMAKE_FLAGS[@]}" -DENABLE_QT_UPDATE_CHECKER=ON)
 fi
 
+# Extra CMake options from the environment, e.g. CMAKE_EXTRA_ARGS="-DENABLE_FFMPEG=OFF"
+read -ra CMAKE_EXTRA <<< "${CMAKE_EXTRA_ARGS:-}"
+
 mkdir build && cd build
 cmake .. -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
@@ -25,7 +28,8 @@ cmake .. -G Ninja \
     -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
     -DENABLE_ROOM_STANDALONE=OFF \
     -DENABLE_DISCORD_RPC=ON \
-    "${EXTRA_CMAKE_FLAGS[@]}"
+    "${EXTRA_CMAKE_FLAGS[@]}" \
+    "${CMAKE_EXTRA[@]}"
 ninja
 strip -s bin/Release/*
 

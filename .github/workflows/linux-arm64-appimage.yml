@@ -20,6 +20,8 @@ jobs:
       CCACHE_SLOPPINESS: time_macros
       OS: linux
       TARGET: appimage
+      # No video dumping: it bundles Debian's FFmpeg and its long tail of codec libraries
+      CMAKE_EXTRA_ARGS: -DENABLE_FFMPEG=OFF
     steps:
       - uses: actions/checkout@v6
         with:
@@ -36,9 +38,9 @@ jobs:
       - name: Move AppImage to artifacts directory
         run: |
           mkdir -p artifacts
-          mv build/bundle/*.AppImage artifacts/
+          mv build/bundle/*.AppImage artifacts/Azahar-RF-aarch64.AppImage
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ github.job }}-appimage
+          name: Azahar-RF-aarch64
           path: artifacts/

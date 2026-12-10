@@ -3042,10 +3042,27 @@ void GMainWindow::ChangeScreenLayout() {
     }
 
     Settings::values.layout_option = new_layout;
+#ifdef ENABLE_DRM_LEASE
+    HoldDrmLeaseLayout();
+#endif
     SyncMenuUISettings();
     system.ApplySettings();
     UpdateSecondaryWindowVisibility();
 }
+
+#ifdef ENABLE_DRM_LEASE
+bool GMainWindow::HoldDrmLeaseLayout() {
+    if (!drm_lease_window ||
+        Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows) {
+        return false;
+    }
+    drm_lease_saved_layout = Settings::values.layout_option.GetValue();
+    Settings::values.layout_option.SetValue(Settings::LayoutOption::SeparateWindows);
+    LOG_INFO(Frontend, "drm-lease: layout change kept for after the game; the second screen "
+                       "stays on the leased panel");
+    return true;
+}
+#endif
 
 void GMainWindow::ChangeSmallScreenPosition() {
     Settings::SmallScreenPosition new_position = Settings::SmallScreenPosition::BottomRight;
@@ -3119,6 +3136,14 @@ void GMainWindow::AdjustSpeedLimit(bool increase) {
 }
 
 void GMainWindow::ToggleScreenLayout() {
+#ifdef ENABLE_DRM_LEASE
+    if (drm_lease_window) {
+        // Leaving Separate Windows would stop the leased panel; swap the
+        // screens between the two panels instead.
+        TriggerSwapScreens();
+        return;
+    }
+#endif
     const Settings::LayoutOption new_layout = []() {
         const Settings::LayoutOption current_layout = Settings::values.layout_option.GetValue();
         std::vector<Settings::LayoutOption> layouts_to_cycle =
@@ -3218,6 +3243,9 @@ void GMainWindow::OnConfigure() {
     game_list->SetDirectoryWatcherEnabled(true);
     if (result == QDialog::Accepted) {
         configureDialog.ApplyConfiguration();
+#ifdef ENABLE_DRM_LEASE
+        HoldDrmLeaseLayout();
+#endif
         InitializeHotkeys();
         if (UISettings::values.theme != old_theme) {
             UpdateUITheme();
@@ -3238,7 +3266,18 @@ void GMainWindow::OnConfigure() {
         emit UpdateThemedIcons();
         SyncMenuUISettings();
         game_list->RefreshGameDirectory();
+#ifdef ENABLE_DRM_LEASE
+        // Save the player's layout, not the one forced for the leased panel.
+        if (drm_lease_window) {
+            Settings::values.layout_option.SetValue(drm_lease_saved_layout);
+            config->Save();
+            Settings::values.layout_option.SetValue(Settings::LayoutOption::SeparateWindows);
+        } else {
+            config->Save();
+        }
+#else
         config->Save();
+#endif
         if (UISettings::values.hide_mouse && emulation_running) {
             setMouseTracking(true);
             mouse_hide_timer.start();

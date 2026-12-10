@@ -123,7 +123,8 @@ PresentWindow::PresentWindow(Frontend::EmuWindow& emu_window_, const Instance& i
                          emu_window.GetWindowInfo().type == Frontend::WindowSystemType::Drm},
       is_main_window{!emu_window.isSecondary()},
       drop_stale_frames{emu_window.GetWindowInfo().type == Frontend::WindowSystemType::Drm},
-      last_render_surface{emu_window.GetWindowInfo().render_surface}, copy_meter{instance} {
+      last_render_surface{emu_window.GetWindowInfo().render_surface}, copy_meter{instance},
+      drm_refresh_in_use{emu_window.GetWindowInfo().drm_mode_refresh} {
 #ifdef ANDROID
     draws_into_swapchain = use_present_thread;
 #endif
@@ -955,6 +956,26 @@ void PresentWindow::CopyToSwapchain(Frame* frame) {
 #endif
 
 #ifndef ANDROID
+    // A leased panel follows the main screen's refresh: poll the window every
+    // 30 frames, and make a new display surface when the wanted mode changes.
+    if (drop_stale_frames && ++drm_poll_frames >= 30) {
+        drm_poll_frames = 0;
+        emu_window.PollEvents();
+        const u32 wanted = emu_window.GetWindowInfo().drm_mode_refresh;
+        if (wanted != drm_refresh_in_use) [[unlikely]] {
+            drm_refresh_in_use = wanted;
+            const vk::SurfaceKHR new_surface = [&] {
+                std::scoped_lock submit_lock{scheduler.submit_mutex};
+                graphics_queue.waitIdle();
+                return CreateSurface(instance.GetInstance(), emu_window);
+            }();
+            if (new_surface) {
+                surface = next_surface = new_surface;
+                recreate_swapchain(false);
+            }
+        }
+    }
+
     const bool use_vsync = Settings::values.use_vsync.GetValue();
     const bool size_changed =
         swapchain.GetWidth() != frame->width || swapchain.GetHeight() != frame->height;

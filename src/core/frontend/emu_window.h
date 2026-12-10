@@ -172,6 +172,8 @@ public:
         int drm_lease_fd = -1;
         u32 drm_connector_id = 0;
         u32 drm_mode_width = 0;
+        // Refresh to match in mHz (0: the first mode at that size).
+        u32 drm_mode_refresh = 0;
         u32 drm_mode_height = 0;
     };
 

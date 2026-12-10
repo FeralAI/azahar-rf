@@ -28,8 +28,26 @@ struct DrmLeaseClientCallbacks {
             }
             client->device = static_cast<wp_drm_lease_device_v1*>(
                 wl_registry_bind(registry, name, &wp_drm_lease_device_v1_interface, 1u));
+        } else if (std::strcmp(interface, wl_output_interface.name) == 0 && !client->output) {
+            // gamescope's output reports the main screen's current refresh.
+            client->output = static_cast<wl_output*>(
+                wl_registry_bind(registry, name, &wl_output_interface, 1u));
+            wl_output_add_listener(client->output, &outputListener, data);
         }
     }
+
+    static void OutputGeometry(void*, wl_output*, s32, s32, s32, s32, s32, const char*,
+                               const char*, s32) {}
+    static void OutputMode(void* data, wl_output*, u32 flags, s32, s32, s32 refresh) {
+        auto* client = static_cast<DrmLeaseClient*>(data);
+        if ((flags & WL_OUTPUT_MODE_CURRENT) && refresh > 0) {
+            client->output_refresh_mhz = refresh;
+        }
+    }
+    static constexpr wl_output_listener outputListener = {
+        .geometry = OutputGeometry,
+        .mode = OutputMode,
+    };
 
     static void RegistryGlobalRemove(void* data, wl_registry* registry, u32 name) {}
 
@@ -243,6 +261,9 @@ DrmLeaseClient::~DrmLeaseClient() {
         wp_drm_lease_device_v1_release(device);
         wl_display_flush(display);
         wp_drm_lease_device_v1_destroy(device);
+    }
+    if (output) {
+        wl_output_destroy(output);
     }
     if (registry) {
         wl_registry_destroy(registry);

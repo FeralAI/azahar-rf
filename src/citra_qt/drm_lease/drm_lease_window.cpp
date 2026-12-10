@@ -2,7 +2,9 @@
 // Licensed under GPLv2 or any later version
 // Refer to the license.txt file included.
 
+#include <cstdlib>
 #include <cstring>
+#include <string>
 #include <xf86drm.h>
 #include <xf86drmMode.h>
 
@@ -84,9 +86,20 @@ int ReadPanelOrientation(int lease_fd, u32 connector_id) {
 
 DrmLeaseWindow::DrmLeaseWindow() : EmuWindow(true) {}
 
+// Called from the renderer's present thread, which then picks up a changed
+// drm_mode_refresh and moves the panel to the closest mode.
 void DrmLeaseWindow::PollEvents() {
-    if (client) {
-        client->PumpEvents();
+    if (!client) {
+        return;
+    }
+    client->PumpEvents();
+    if (follow_main_refresh) {
+        const u32 refresh = static_cast<u32>(client->GetOutputRefreshMhz());
+        if (refresh > 0 && refresh != window_info.drm_mode_refresh) {
+            LOG_INFO(Frontend, "drm-lease: main screen refresh now {:.3f} Hz",
+                     refresh / 1000.0);
+            window_info.drm_mode_refresh = refresh;
+        }
     }
 }
 
@@ -126,6 +139,19 @@ bool DrmLeaseWindow::Initialize(const std::string& connector_name, int rotation,
     window_info.drm_connector_id = client->GetConnectorId();
     window_info.drm_mode_width = mode_width;
     window_info.drm_mode_height = mode_height;
+    // AZAHAR_DRM_LEASE_REFRESH: "main" (default) matches the main screen's
+    // refresh and follows it when it changes, "preferred" keeps the first mode
+    // at the panel's size, a number picks the closest Hz.
+    {
+        const char* env = std::getenv("AZAHAR_DRM_LEASE_REFRESH");
+        const std::string policy = env && env[0] ? env : "main";
+        if (policy == "main") {
+            follow_main_refresh = true;
+            window_info.drm_mode_refresh = static_cast<u32>(client->GetOutputRefreshMhz());
+        } else if (policy != "preferred") {
+            window_info.drm_mode_refresh = static_cast<u32>(std::atoi(policy.c_str()) * 1000);
+        }
+    }
 
     UpdateCurrentFramebufferLayout(mode_width, mode_height);
 

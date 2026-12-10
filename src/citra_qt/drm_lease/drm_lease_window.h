@@ -43,6 +43,8 @@ private:
     u32 mode_height = 0;
     bool rotate90 = false;
     bool flip180 = false;
+    // AZAHAR_DRM_LEASE_REFRESH=main: follow the main screen's refresh.
+    bool follow_main_refresh = false;
 };
 
 } // namespace Frontend

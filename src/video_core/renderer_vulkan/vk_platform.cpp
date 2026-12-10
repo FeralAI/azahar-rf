@@ -150,7 +150,12 @@ static vk::SurfaceKHR CreateDrmDisplaySurface(vk::Instance instance,
 
         const vk::DisplayKHR display =
             physical_device.getDrmDisplayEXT(info.drm_lease_fd, info.drm_connector_id);
-        physical_device.acquireDrmDisplayEXT(info.drm_lease_fd, display);
+        try {
+            physical_device.acquireDrmDisplayEXT(info.drm_lease_fd, display);
+        } catch (const vk::SystemError& err) {
+            // Already ours when the surface is recreated for a new mode.
+            LOG_DEBUG(Render_Vulkan, "acquireDrmDisplayEXT: {}", err.what());
+        }
 
         // The frontend sized its framebuffer from the DRM preferred mode;
         // Vulkan does not order this list, so match it explicitly.
@@ -159,11 +164,28 @@ static vk::SurfaceKHR CreateDrmDisplaySurface(vk::Instance instance,
             LOG_CRITICAL(Render_Vulkan, "Leased display has no modes");
             return {};
         }
-        const auto mode_it =
+        auto mode_it =
             std::find_if(modes.begin(), modes.end(), [&](const vk::DisplayModePropertiesKHR& m) {
                 return m.parameters.visibleRegion.width == info.drm_mode_width &&
                        m.parameters.visibleRegion.height == info.drm_mode_height;
             });
+        // Of the modes at that size, the refresh closest to the requested one.
+        if (mode_it != modes.end() && info.drm_mode_refresh > 0) {
+            const auto distance = [&](const vk::DisplayModePropertiesKHR& m) {
+                const s64 diff = static_cast<s64>(m.parameters.refreshRate) -
+                                 static_cast<s64>(info.drm_mode_refresh);
+                return diff < 0 ? -diff : diff;
+            };
+            for (auto it = modes.begin(); it != modes.end(); ++it) {
+                if (it->parameters.visibleRegion.width == info.drm_mode_width &&
+                    it->parameters.visibleRegion.height == info.drm_mode_height &&
+                    distance(*it) < distance(*mode_it)) {
+                    mode_it = it;
+                }
+            }
+            LOG_INFO(Render_Vulkan, "Leased display refresh {:.3f} Hz",
+                     mode_it->parameters.refreshRate / 1000.0);
+        }
         if (mode_it == modes.end()) {
             LOG_CRITICAL(Render_Vulkan, "Leased display has no {}x{} mode", info.drm_mode_width,
                          info.drm_mode_height);

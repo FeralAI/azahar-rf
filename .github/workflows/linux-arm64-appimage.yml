@@ -1,0 +1,44 @@
+name: linux-arm64-appimage
+
+# Manual only: Actions > linux-arm64-appimage > Run workflow, or
+# `gh workflow run linux-arm64-appimage.yml --ref <branch>`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-arm64:
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: opensauce04/azahar-build-environment:latest
+      options: -u 1001
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_SLOPPINESS: time_macros
+      OS: linux
+      TARGET: appimage
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Set up cache
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ github.job }}-appimage-${{ github.sha }}
+          restore-keys: |
+            ${{ github.job }}-appimage-
+      - name: Build
+        run: ./.ci/linux.sh
+      - name: Move AppImage to artifacts directory
+        run: |
+          mkdir -p artifacts
+          mv build/bundle/*.AppImage artifacts/
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ github.job }}-appimage
+          path: artifacts/

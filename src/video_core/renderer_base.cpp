@@ -198,10 +198,14 @@ bool RendererBase::ShouldPresentImage() {
         presented_secondary_layout = secondary;
     }
 
-    const bool requested = settings.screenshot_requested || settings.bg_color_update_requested ||
-                           settings.shader_update_requested;
-    return screen_changed || layout_changed || requested ||
-           unchanged_vblanks >= MAX_UNCHANGED_VBLANKS;
+    // Present at every VBlank, as upstream does. Skipping unchanged images drops some games
+    // below their frame rate with the emulation at full speed (Dragon Quest VIII: 45 of 60).
+    [[maybe_unused]] const bool requested = settings.screenshot_requested ||
+                                            settings.bg_color_update_requested ||
+                                            settings.shader_update_requested;
+    [[maybe_unused]] const bool skip_allowed = !(screen_changed || layout_changed || requested ||
+                                                 unchanged_vblanks >= MAX_UNCHANGED_VBLANKS);
+    return true;
 }
 
 void RendererBase::EndFrame() {

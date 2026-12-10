@@ -162,6 +162,9 @@ public:
 private:
     void PresentThread(std::stop_token token);
 
+    /// Drm windows: lets a queued frame go without showing it, see drop_stale_frames
+    void DropFrame(Frame* frame);
+
     void CopyToSwapchain(Frame* frame);
 
     // With frames that are images of the swapchain:
@@ -233,6 +236,9 @@ private:
     /// Whether the swapchain shows every image and tells when, which pacing needs
     std::atomic_bool can_pace{};
     u32 next_present_id{};
+    // A leased DRM panel only offers FIFO. Its frames go through the present
+    // thread and the newest one wins, so the panel's vblank never blocks emulation.
+    bool drop_stale_frames{false};
     void* last_render_surface{};
     GpuSpanMeter copy_meter;
 

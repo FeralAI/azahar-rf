@@ -290,6 +290,10 @@ private:
     /// For the log: frames that got their image late, and for how long the render thread waited
     std::atomic<u32> late_count{};
     std::atomic<u64> late_wait_ns{};
+    // Drm windows: the refresh the panel surface was made for, and a frame
+    // counter for polling the window for a new one.
+    u32 drm_refresh_in_use{};
+    u32 drm_poll_frames{};
 };
 
 } // namespace Vulkan

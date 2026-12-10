@@ -44,6 +44,10 @@ private:
     bool DispatchUntil(const std::function<bool()>& condition, int timeout_ms);
 
 public:
+    // The compositor's (first) output refresh in mHz, 0 when not known.
+    int GetOutputRefreshMhz() const {
+        return output_refresh_mhz;
+    }
     int GetLeaseFd() const {
         return lease_fd;
     }
@@ -67,6 +71,8 @@ private:
     wl_registry* registry = nullptr;
     wp_drm_lease_device_v1* device = nullptr;
     wp_drm_lease_v1* lease = nullptr;
+    struct wl_output* output = nullptr;
+    int output_refresh_mhz = 0;
 
     std::vector<ConnectorOffer> connectors;
     int enum_fd = -1;

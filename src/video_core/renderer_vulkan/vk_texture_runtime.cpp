@@ -1352,7 +1352,8 @@ const TextureRuntime::PendingBlit* TextureRuntime::FindBlitInto(u64 serial) cons
 void TextureRuntime::RecordPendingBlit(const PendingBlit& pending) {
     const RecordParams params = {
         .aspect = pending.aspect,
-        .filter = vk::Filter::eNearest,
+        // Only colour blits wait (see BlitTextures)
+        .filter = vk::Filter::eLinear,
         .pipeline_flags = pending.stages,
         .src_access = pending.src_access,
         .dst_access = pending.dst_access,
@@ -1892,7 +1893,7 @@ bool TextureRuntime::BlitTextures(Surface& source, Surface& dest,
 
     const RecordParams params = {
         .aspect = source.Aspect(),
-        .filter = vk::Filter::eNearest,
+        .filter = MakeFilter(source.pixel_format),
         .pipeline_flags = source.PipelineStageFlags() | dest.PipelineStageFlags(),
         .src_access = source.AccessFlags(),
         .dst_access = dest.AccessFlags(),
@@ -3491,8 +3492,9 @@ void Surface::BlitScale(const VideoCore::TextureBlit& blit, bool up_scale) {
         NoteAllWritten();
     }
 
-    scheduler.Record([src_image = Image(src_type), aspect = Aspect(), filter = vk::Filter::eNearest,
-                      dst_image = Image(dst_type), blit](vk::CommandBuffer render_cmdbuf) {
+    scheduler.Record([src_image = Image(src_type), aspect = Aspect(),
+                      filter = MakeFilter(pixel_format), dst_image = Image(dst_type),
+                      blit](vk::CommandBuffer render_cmdbuf) {
         const std::array source_offsets = {
             vk::Offset3D{static_cast<s32>(blit.src_rect.left),
                          static_cast<s32>(blit.src_rect.bottom), 0},

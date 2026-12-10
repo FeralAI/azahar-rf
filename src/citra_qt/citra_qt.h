@@ -381,6 +381,10 @@ private:
 #ifdef ENABLE_DRM_LEASE
     std::unique_ptr<Frontend::DrmLeaseWindow> drm_lease_window;
     Settings::LayoutOption drm_lease_saved_layout{};
+    /// While a panel is leased, keeps the layout on Separate Windows (the only
+    /// layout with a second screen) and remembers any other choice for after
+    /// the game. True when the layout had to be put back.
+    bool HoldDrmLeaseLayout();
 #endif
 
     GameListPlaceholder* game_list_placeholder;

@@ -86,6 +86,7 @@
 #ifdef ENABLE_QT_UPDATE_CHECKER
 #include "citra_qt/update_checker.h"
 #endif
+#include "citra_qt/util/bundled_mods.h"
 #include "citra_qt/util/clickable_label.h"
 #include "citra_qt/util/graphics_device_info.h"
 #include "citra_qt/util/util.h"
@@ -111,6 +112,7 @@
 #include "core/dumping/backend.h"
 #include "core/file_sys/archive_extsavedata.h"
 #include "core/file_sys/archive_source_sd_savedata.h"
+#include "core/file_sys/bundled_mods.h"
 #include "core/frontend/applets/default_applets.h"
 #include "core/hle/service/am/am.h"
 #include "core/hle/service/fs/archive.h"
@@ -557,6 +559,8 @@ GMainWindow::GMainWindow(Core::System& system_)
 #ifdef ENABLE_VULKAN
     physical_devices = GetVulkanPhysicalDevices();
 #endif
+
+    QtBundledMods::Install();
 
     if (!game_path.isEmpty()) {
         BootGame(game_path);
@@ -1695,6 +1699,9 @@ void GMainWindow::BootGame(const QString& filename) {
         const std::string config_file_name =
             title_id == 0 ? name : fmt::format("{:016X}", title_id);
         LOG_INFO(Frontend, "Loading per application config file for title {}", config_file_name);
+        // (The mods are per game settings only: a game whose file has none has none)
+        Settings::values.fps_mod = "";
+        Settings::values.external_mods = "";
         QtConfig per_game_config(config_file_name, QtConfig::ConfigType::PerGameConfig);
     }
 
@@ -3957,6 +3964,13 @@ void GMainWindow::UpdateStatusBar() {
         return;
     }
 
+    // Why a mod chosen for the game was left out, from its start or a save state's load (shown
+    // as the other status messages are, where no movie's state is shown)
+    if (const std::string notice = FileSys::BundledMods::TakeNotice();
+        !notice.empty() && !message_label_used_for_movie) {
+        message_label->setText(QString::fromStdString(notice));
+    }
+
     // Update movie status
     const u64 current = movie.GetCurrentInputIndex();
     const u64 total = movie.GetTotalInputCount();
@@ -4960,6 +4974,7 @@ int LaunchQtFrontend(int argc, char* argv[]) {
     Q_INIT_RESOURCE(theme_default);
     Q_INIT_RESOURCE(theme_qdarkstyle);
     Q_INIT_RESOURCE(theme_qdarkstyle_midnight_blue);
+    Q_INIT_RESOURCE(bundled_mods);
 #ifdef ENABLE_QT_TRANSLATION
     Q_INIT_RESOURCE(languages);
 #endif

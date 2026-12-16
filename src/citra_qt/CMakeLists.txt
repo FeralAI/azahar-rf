@@ -72,6 +72,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     configuration/configure_motion_touch.cpp
     configuration/configure_motion_touch.h
     configuration/configure_motion_touch.ui
+    configuration/configure_mods.cpp
+    configuration/configure_mods.h
     configuration/configure_per_game.cpp
     configuration/configure_per_game.h
     configuration/configure_per_game.ui
@@ -180,6 +182,8 @@ add_library(citra_qt STATIC EXCLUDE_FROM_ALL
     uisettings.h
     user_data_migration.cpp
     user_data_migration.h
+    util/bundled_mods.cpp
+    util/bundled_mods.h
     util/clickable_label.cpp
     util/clickable_label.h
     util/graphics_device_info.cpp
@@ -282,8 +286,26 @@ else()
     set(LANGUAGES)
 endif()
 
+# The app's built-in mods, the same files as Android's (see util/bundled_mods.h)
+set(BUNDLED_MODS_DIR ${PROJECT_SOURCE_DIR}/src/android/app/src/main/assets/bundled_mods)
+file(GLOB_RECURSE BUNDLED_MODS_FILES CONFIGURE_DEPENDS RELATIVE ${BUNDLED_MODS_DIR}
+     ${BUNDLED_MODS_DIR}/*)
+set(BUNDLED_MODS_QRC_TEXT "<RCC><qresource prefix=\"/\">\n")
+foreach (MOD_FILE ${BUNDLED_MODS_FILES})
+    set(MOD_ENTRY "<file alias=\"bundled_mods/${MOD_FILE}\">${BUNDLED_MODS_DIR}/${MOD_FILE}</file>")
+    string(REPLACE "&" "&amp;" MOD_ENTRY "${MOD_ENTRY}")
+    string(APPEND BUNDLED_MODS_QRC_TEXT "${MOD_ENTRY}\n")
+endforeach()
+string(APPEND BUNDLED_MODS_QRC_TEXT "</qresource></RCC>\n")
+set(BUNDLED_MODS_QRC ${CMAKE_CURRENT_BINARY_DIR}/bundled_mods.qrc)
+# (Copied over only where it changed, so that the resources are not built again at every configure)
+file(WRITE ${BUNDLED_MODS_QRC}.in "${BUNDLED_MODS_QRC_TEXT}")
+configure_file(${BUNDLED_MODS_QRC}.in ${BUNDLED_MODS_QRC} COPYONLY)
+qt_add_resources(BUNDLED_MODS ${BUNDLED_MODS_QRC})
+
 target_sources(citra_qt
     PRIVATE
+        ${BUNDLED_MODS}
         ${COMPAT_LIST}
         ${ICONS}
         ${LANGUAGES}

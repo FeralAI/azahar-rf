@@ -741,6 +741,14 @@ void QtConfig::ReadRendererValues() {
     ReadGlobalSetting(Settings::values.use_display_refresh_rate_detection);
     ReadGlobalSetting(Settings::values.resolution_factor);
     ReadGlobalSetting(Settings::values.bottom_resolution_factor);
+    // (Per game only: the game's Mods tab writes them to its own file)
+    if (global) {
+        Settings::values.fps_mod = "";
+        Settings::values.external_mods = "";
+    } else {
+        ReadBasicSetting(Settings::values.fps_mod);
+        ReadBasicSetting(Settings::values.external_mods);
+    }
     ReadGlobalSetting(Settings::values.dynamic_resolution);
     ReadGlobalSetting(Settings::values.antialiasing);
     ReadGlobalSetting(Settings::values.use_integer_scaling);
@@ -1310,6 +1318,10 @@ void QtConfig::SaveRendererValues() {
     WriteGlobalSetting(Settings::values.use_display_refresh_rate_detection);
     WriteGlobalSetting(Settings::values.resolution_factor);
     WriteGlobalSetting(Settings::values.bottom_resolution_factor);
+    if (!global) {
+        WriteBasicSetting(Settings::values.fps_mod);
+        WriteBasicSetting(Settings::values.external_mods);
+    }
     WriteGlobalSetting(Settings::values.dynamic_resolution);
     WriteGlobalSetting(Settings::values.antialiasing);
     WriteGlobalSetting(Settings::values.use_integer_scaling);

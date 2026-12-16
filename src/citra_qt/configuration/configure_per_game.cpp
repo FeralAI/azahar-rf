@@ -20,6 +20,7 @@
 #include "citra_qt/configuration/configure_general.h"
 #include "citra_qt/configuration/configure_graphics.h"
 #include "citra_qt/configuration/configure_layout.h"
+#include "citra_qt/configuration/configure_mods.h"
 #include "citra_qt/configuration/configure_per_game.h"
 #include "citra_qt/configuration/configure_system.h"
 #include "citra_qt/util/util.h"
@@ -48,6 +49,9 @@ ConfigurePerGame::ConfigurePerGame(QWidget* parent, u64 title_id_, const QString
     system_tab = std::make_unique<ConfigureSystem>(system, this);
     debug_tab = std::make_unique<ConfigureDebug>(is_powered_on, this);
     cheat_tab = std::make_unique<ConfigureCheats>(system.CheatEngine(), title_id, this);
+    if (title_id != 0) {
+        mods_tab = std::make_unique<ConfigureMods>(title_id, this);
+    }
 
     ui->setupUi(this);
 
@@ -59,6 +63,9 @@ ConfigurePerGame::ConfigurePerGame(QWidget* parent, u64 title_id_, const QString
     ui->tabWidget->addTab(audio_tab.get(), tr("Audio"));
     ui->tabWidget->addTab(debug_tab.get(), tr("Debug"));
     ui->tabWidget->addTab(cheat_tab.get(), tr("Cheats"));
+    if (mods_tab) {
+        ui->tabWidget->addTab(mods_tab.get(), tr("Mods"));
+    }
 
     setFocusPolicy(Qt::ClickFocus);
     setWindowTitle(tr("Properties"));
@@ -115,6 +122,9 @@ void ConfigurePerGame::ApplyConfiguration() {
     graphics_tab->ApplyConfiguration();
     audio_tab->ApplyConfiguration();
     debug_tab->ApplyConfiguration();
+    if (mods_tab) {
+        mods_tab->ApplyConfiguration();
+    }
 
     system.ApplySettings();
     Settings::LogSettings();

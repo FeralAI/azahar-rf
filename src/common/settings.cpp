@@ -257,6 +257,8 @@ void RestoreGlobalState(bool is_powered_on) {
     values.layouts_to_cycle.SetGlobal(true);
     values.swap_screen.SetGlobal(true);
     values.upright_screen.SetGlobal(true);
+    values.aspect_ratio.SetGlobal(true);
+    values.wide_top_screen.SetGlobal(true);
     values.large_screen_proportion.SetGlobal(true);
     values.screen_gap.SetGlobal(true);
     values.small_screen_position.SetGlobal(true);

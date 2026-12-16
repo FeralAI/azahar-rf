@@ -40,5 +40,6 @@ private:
     std::unique_ptr<Ui::ConfigureLayout> ui;
     ConfigurationShared::CheckState swap_screen;
     ConfigurationShared::CheckState upright_screen;
+    ConfigurationShared::CheckState wide_top_screen;
     QColor bg_color;
 };

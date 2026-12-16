@@ -40,6 +40,8 @@ private:
     QString ResolutionName(int index) const;
     /// What the bottom screen's resolution factor at that place of its list is called
     QString BottomResolutionName(int index) const;
+    /// What the screen upscaler at that place of its list is called
+    QString ScreenUpscalingName(int index) const;
 
     std::unique_ptr<Ui::ConfigureEnhancements> ui;
     ConfigurationShared::CheckState linear_filter;
@@ -49,5 +51,7 @@ private:
     ConfigurationShared::CheckState preload_textures;
     ConfigurationShared::CheckState async_custom_loading;
     ConfigurationShared::CheckState disable_right_eye_render;
+    ConfigurationShared::CheckState upscaling_bottom;
+    ConfigurationShared::CheckState supersampling;
     QColor bg_color;
 };

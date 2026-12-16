@@ -20,6 +20,11 @@ ConfigureLayout::ConfigureLayout(QWidget* parent)
     SetupPerGameUI();
     SetConfiguration();
 
+    // The top screen is shown in 16:9 only with Vulkan
+    ui->toggle_wide_top_screen->setEnabled(Settings::GetWorkingGraphicsAPI() ==
+                                               Settings::GraphicsAPI::Vulkan &&
+                                           ui->toggle_wide_top_screen->isEnabled());
+
     ui->large_screen_proportion->setEnabled(
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::LargeScreen));
     connect(ui->layout_combobox,
@@ -41,13 +46,20 @@ ConfigureLayout::ConfigureLayout(QWidget* parent)
     ui->single_screen_layout_config_group->setEnabled(
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SingleScreen) ||
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows));
-    connect(ui->layout_combobox,
-            static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this,
-            [this](int currentIndex) {
-                ui->single_screen_layout_config_group->setEnabled(
-                    (currentIndex == (uint)(Settings::LayoutOption::SingleScreen)) ||
-                    (currentIndex == (uint)(Settings::LayoutOption::SeparateWindows)));
-            });
+    connect(
+        ui->layout_combobox, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged),
+        this, [this](int currentIndex) {
+            // (Per game the list starts with "Use global configuration" and a separator)
+            const auto layout = Settings::IsConfiguringGlobal()
+                                    ? static_cast<Settings::LayoutOption>(currentIndex)
+                                : currentIndex == ConfigurationShared::USE_GLOBAL_INDEX
+                                    ? Settings::values.layout_option.GetValue(true)
+                                    : static_cast<Settings::LayoutOption>(
+                                          currentIndex - ConfigurationShared::USE_GLOBAL_OFFSET);
+            ui->single_screen_layout_config_group->setEnabled(
+                layout == Settings::LayoutOption::SingleScreen ||
+                layout == Settings::LayoutOption::SeparateWindows);
+        });
 
     ui->custom_layout_group->setEnabled(
         (Settings::values.layout_option.GetValue() == Settings::LayoutOption::CustomLayout));
@@ -128,13 +140,20 @@ void ConfigureLayout::SetConfiguration() {
     if (!Settings::IsConfiguringGlobal()) {
         ConfigurationShared::SetPerGameSetting(ui->layout_combobox,
                                                &Settings::values.layout_option);
+        ConfigurationShared::SetPerGameSetting(ui->aspect_ratio_combobox,
+                                               &Settings::values.aspect_ratio);
+        ConfigurationShared::SetHighlight(ui->widget_aspect_ratio,
+                                          !Settings::values.aspect_ratio.UsingGlobal());
     } else {
         ui->layout_combobox->setCurrentIndex(
             static_cast<int>(Settings::values.layout_option.GetValue()));
+        ui->aspect_ratio_combobox->setCurrentIndex(
+            static_cast<int>(Settings::values.aspect_ratio.GetValue()));
     }
 
     ui->toggle_swap_screen->setChecked(Settings::values.swap_screen.GetValue());
     ui->toggle_upright_screen->setChecked(Settings::values.upright_screen.GetValue());
+    ui->toggle_wide_top_screen->setChecked(Settings::values.wide_top_screen.GetValue());
     ui->screen_gap->setValue(Settings::values.screen_gap.GetValue());
     ui->large_screen_proportion->setValue(Settings::values.large_screen_proportion.GetValue());
     ui->small_screen_position_combobox->setCurrentIndex(
@@ -200,6 +219,10 @@ void ConfigureLayout::ApplyConfiguration() {
                                              swap_screen);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.upright_screen,
                                              ui->toggle_upright_screen, upright_screen);
+    ConfigurationShared::ApplyPerGameSetting(&Settings::values.wide_top_screen,
+                                             ui->toggle_wide_top_screen, wide_top_screen);
+    ConfigurationShared::ApplyPerGameSetting(&Settings::values.aspect_ratio,
+                                             ui->aspect_ratio_combobox);
 
     Settings::values.bg_red = static_cast<float>(bg_color.redF());
     Settings::values.bg_green = static_cast<float>(bg_color.greenF());
@@ -211,6 +234,8 @@ void ConfigureLayout::SetupPerGameUI() {
     if (Settings::IsConfiguringGlobal()) {
         ui->toggle_swap_screen->setEnabled(Settings::values.swap_screen.UsingGlobal());
         ui->toggle_upright_screen->setEnabled(Settings::values.upright_screen.UsingGlobal());
+        ui->toggle_wide_top_screen->setEnabled(Settings::values.wide_top_screen.UsingGlobal());
+        ui->widget_aspect_ratio->setEnabled(Settings::values.aspect_ratio.UsingGlobal());
         return;
     }
 
@@ -220,6 +245,11 @@ void ConfigureLayout::SetupPerGameUI() {
                                             swap_screen);
     ConfigurationShared::SetColoredTristate(ui->toggle_upright_screen,
                                             Settings::values.upright_screen, upright_screen);
+    ConfigurationShared::SetColoredTristate(ui->toggle_wide_top_screen,
+                                            Settings::values.wide_top_screen, wide_top_screen);
+    ConfigurationShared::SetColoredComboBox(
+        ui->aspect_ratio_combobox, ui->widget_aspect_ratio,
+        static_cast<int>(Settings::values.aspect_ratio.GetValue(true)));
 
     ConfigurationShared::SetColoredComboBox(
         ui->layout_combobox, ui->widget_layout,

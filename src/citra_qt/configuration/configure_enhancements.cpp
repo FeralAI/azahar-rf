@@ -2,6 +2,8 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
+#include <array>
 #include <QColorDialog>
 #include <QListView>
 #include "citra_qt/configuration/configuration_shared.h"
@@ -28,6 +30,24 @@ int IndexOfResolutionFactor(float factor) {
                : static_cast<int>(Common::ResolutionScale::Closest(factor).Steps() - STEPS) + 1;
 }
 
+// The screen upscalers as the list shows them: by what they cost
+constexpr std::array SCREEN_UPSCALERS{
+    Settings::ScreenUpscaling::Filter,    Settings::ScreenUpscaling::Light,
+    Settings::ScreenUpscaling::Cubic,     Settings::ScreenUpscaling::SGSR1,
+    Settings::ScreenUpscaling::SGSR1Edge,
+};
+
+Settings::ScreenUpscaling ScreenUpscalingAt(int index) {
+    return index >= 0 && index < static_cast<int>(SCREEN_UPSCALERS.size())
+               ? SCREEN_UPSCALERS[index]
+               : Settings::ScreenUpscaling::Filter;
+}
+
+int IndexOfScreenUpscaling(Settings::ScreenUpscaling upscaling) {
+    const auto it = std::find(SCREEN_UPSCALERS.begin(), SCREEN_UPSCALERS.end(), upscaling);
+    return it != SCREEN_UPSCALERS.end() ? static_cast<int>(it - SCREEN_UPSCALERS.begin()) : 0;
+}
+
 } // Anonymous namespace
 
 ConfigureEnhancements::ConfigureEnhancements(QWidget* parent)
@@ -39,6 +59,9 @@ ConfigureEnhancements::ConfigureEnhancements(QWidget* parent)
         // window's size)
         ui->bottom_resolution_factor_combobox->addItem(BottomResolutionName(index));
     }
+    for (int index = 0; index < static_cast<int>(SCREEN_UPSCALERS.size()); index++) {
+        ui->screen_upscaling_combobox->addItem(ScreenUpscalingName(index));
+    }
 
     SetupPerGameUI();
     SetConfiguration();
@@ -49,6 +72,13 @@ ConfigureEnhancements::ConfigureEnhancements(QWidget* parent)
     // The bottom screen has a resolution of its own only with Vulkan
     ui->bottom_resolution_factor_combobox->setEnabled(graphics_api ==
                                                       Settings::GraphicsAPI::Vulkan);
+    // So do the screen upscalers and supersampling
+    const bool vulkan = graphics_api == Settings::GraphicsAPI::Vulkan;
+    ui->widget_screen_upscaling->setEnabled(vulkan && ui->widget_screen_upscaling->isEnabled());
+    ui->widget_upscaling_sharpness->setEnabled(vulkan &&
+                                               ui->widget_upscaling_sharpness->isEnabled());
+    ui->toggle_upscaling_bottom->setEnabled(vulkan && ui->toggle_upscaling_bottom->isEnabled());
+    ui->toggle_supersampling->setEnabled(vulkan && ui->toggle_supersampling->isEnabled());
     ui->antialiasing_combobox->setEnabled(hardware_graphics);
 
     // TODO(wunk): MSAA requires GPU capabilities to be understood at config-time before the backend
@@ -101,6 +131,13 @@ void ConfigureEnhancements::SetConfiguration() {
                                                &Settings::values.texture_filter);
         ConfigurationShared::SetHighlight(ui->widget_texture_filter,
                                           !Settings::values.texture_filter.UsingGlobal());
+        const auto& screen_upscaling = Settings::values.screen_upscaling;
+        ui->screen_upscaling_combobox->setCurrentIndex(
+            screen_upscaling.UsingGlobal() ? ConfigurationShared::USE_GLOBAL_INDEX
+                                           : IndexOfScreenUpscaling(screen_upscaling.GetValue()) +
+                                                 ConfigurationShared::USE_GLOBAL_OFFSET);
+        ConfigurationShared::SetHighlight(ui->widget_screen_upscaling,
+                                          !screen_upscaling.UsingGlobal());
     } else {
         ui->resolution_factor_combobox->setCurrentIndex(
             IndexOfResolutionFactor(Settings::values.resolution_factor.GetValue()));
@@ -110,6 +147,8 @@ void ConfigureEnhancements::SetConfiguration() {
             static_cast<int>(Settings::values.antialiasing.GetValue()));
         ui->texture_filter_combobox->setCurrentIndex(
             static_cast<int>(Settings::values.texture_filter.GetValue()));
+        ui->screen_upscaling_combobox->setCurrentIndex(
+            IndexOfScreenUpscaling(Settings::values.screen_upscaling.GetValue()));
     }
 
     ui->render_3d_combobox->setCurrentIndex(
@@ -120,6 +159,10 @@ void ConfigureEnhancements::SetConfiguration() {
         static_cast<int>(Settings::values.mono_render_option.GetValue()));
     updateShaders(Settings::values.render_3d.GetValue());
     ui->toggle_linear_filter->setChecked(Settings::values.filter_mode.GetValue());
+    ui->upscaling_sharpness->setValue(
+        static_cast<int>(Settings::values.screen_upscaling_sharpness.GetValue()));
+    ui->toggle_upscaling_bottom->setChecked(Settings::values.screen_upscaling_bottom.GetValue());
+    ui->toggle_supersampling->setChecked(Settings::values.screen_supersampling.GetValue());
     ui->use_integer_scaling->setChecked(Settings::values.use_integer_scaling.GetValue());
     ui->toggle_dump_textures->setChecked(Settings::values.dump_textures.GetValue());
     ui->toggle_custom_textures->setChecked(Settings::values.custom_textures.GetValue());
@@ -170,6 +213,22 @@ QString ConfigureEnhancements::ResolutionName(int index) const {
     return tr("%1x Native (%2x%3)").arg(factor).arg(400.f * factor).arg(240.f * factor);
 }
 
+QString ConfigureEnhancements::ScreenUpscalingName(int index) const {
+    switch (ScreenUpscalingAt(index)) {
+    case Settings::ScreenUpscaling::Light:
+        return tr("Light");
+    case Settings::ScreenUpscaling::Cubic:
+        return tr("Cubic");
+    case Settings::ScreenUpscaling::SGSR1:
+        return QStringLiteral("SGSR 1");
+    case Settings::ScreenUpscaling::SGSR1Edge:
+        return QStringLiteral("SGSR 1 Edge");
+    case Settings::ScreenUpscaling::Filter:
+        break;
+    }
+    return tr("None");
+}
+
 QString ConfigureEnhancements::BottomResolutionName(int index) const {
     const float factor = ResolutionFactorAt(index);
     if (factor == 0.f) {
@@ -192,6 +251,12 @@ void ConfigureEnhancements::RetranslateUI() {
     const int bottom_first = bottom_combobox->count() - NUM_RESOLUTION_FACTORS;
     for (int index = 0; index < NUM_RESOLUTION_FACTORS; index++) {
         bottom_combobox->setItemText(bottom_first + index, BottomResolutionName(index));
+    }
+    auto* const upscaling_combobox = ui->screen_upscaling_combobox;
+    const int upscaling = static_cast<int>(SCREEN_UPSCALERS.size());
+    const int upscaling_first = upscaling_combobox->count() - upscaling;
+    for (int index = 0; index < upscaling; index++) {
+        upscaling_combobox->setItemText(upscaling_first + index, ScreenUpscalingName(index));
     }
 }
 
@@ -220,6 +285,18 @@ void ConfigureEnhancements::ApplyConfiguration() {
 
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.filter_mode,
                                              ui->toggle_linear_filter, linear_filter);
+    ConfigurationShared::ApplyPerGameSetting(&Settings::values.screen_upscaling,
+                                             ui->screen_upscaling_combobox, ScreenUpscalingAt);
+    if (Settings::IsConfiguringGlobal() &&
+        Settings::values.screen_upscaling_sharpness.UsingGlobal()) {
+        // (Set for all games only: a spin box has no "use global" state)
+        Settings::values.screen_upscaling_sharpness.SetValue(
+            static_cast<u32>(ui->upscaling_sharpness->value()));
+    }
+    ConfigurationShared::ApplyPerGameSetting(&Settings::values.screen_upscaling_bottom,
+                                             ui->toggle_upscaling_bottom, upscaling_bottom);
+    ConfigurationShared::ApplyPerGameSetting(&Settings::values.screen_supersampling,
+                                             ui->toggle_supersampling, supersampling);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.use_integer_scaling,
                                              ui->use_integer_scaling, use_integer_scaling);
     ConfigurationShared::ApplyPerGameSetting(&Settings::values.texture_filter,
@@ -246,6 +323,12 @@ void ConfigureEnhancements::SetupPerGameUI() {
         ui->widget_antialiasing->setEnabled(Settings::values.antialiasing.UsingGlobal());
         ui->widget_texture_filter->setEnabled(Settings::values.texture_filter.UsingGlobal());
         ui->toggle_linear_filter->setEnabled(Settings::values.filter_mode.UsingGlobal());
+        ui->widget_screen_upscaling->setEnabled(Settings::values.screen_upscaling.UsingGlobal());
+        ui->widget_upscaling_sharpness->setEnabled(
+            Settings::values.screen_upscaling_sharpness.UsingGlobal());
+        ui->toggle_upscaling_bottom->setEnabled(
+            Settings::values.screen_upscaling_bottom.UsingGlobal());
+        ui->toggle_supersampling->setEnabled(Settings::values.screen_supersampling.UsingGlobal());
         ui->use_integer_scaling->setEnabled(Settings::values.use_integer_scaling.UsingGlobal());
         ui->toggle_dump_textures->setEnabled(Settings::values.dump_textures.UsingGlobal());
         ui->toggle_custom_textures->setEnabled(Settings::values.custom_textures.UsingGlobal());
@@ -262,9 +345,14 @@ void ConfigureEnhancements::SetupPerGameUI() {
     ui->mono_rendering_eye->setEnabled(false);
 
     ui->widget_shader->setVisible(false);
+    ui->widget_upscaling_sharpness->setEnabled(false);
 
     ConfigurationShared::SetColoredTristate(ui->toggle_linear_filter, Settings::values.filter_mode,
                                             linear_filter);
+    ConfigurationShared::SetColoredTristate(
+        ui->toggle_upscaling_bottom, Settings::values.screen_upscaling_bottom, upscaling_bottom);
+    ConfigurationShared::SetColoredTristate(ui->toggle_supersampling,
+                                            Settings::values.screen_supersampling, supersampling);
     ConfigurationShared::SetColoredTristate(
         ui->use_integer_scaling, Settings::values.use_integer_scaling, use_integer_scaling);
     ConfigurationShared::SetColoredTristate(ui->toggle_dump_textures,
@@ -287,6 +375,10 @@ void ConfigureEnhancements::SetupPerGameUI() {
     ConfigurationShared::SetColoredComboBox(
         ui->bottom_resolution_factor_combobox, ui->widget_bottom_resolution,
         IndexOfResolutionFactor(Settings::values.bottom_resolution_factor.GetValue(true)));
+
+    ConfigurationShared::SetColoredComboBox(
+        ui->screen_upscaling_combobox, ui->widget_screen_upscaling,
+        IndexOfScreenUpscaling(Settings::values.screen_upscaling.GetValue(true)));
 
     ConfigurationShared::SetColoredComboBox(
         ui->antialiasing_combobox, ui->widget_antialiasing,

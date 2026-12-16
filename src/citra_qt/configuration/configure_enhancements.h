@@ -38,6 +38,8 @@ private:
     void updateTextureFilter(int index);
     /// What the resolution factor at that place of the list is called
     QString ResolutionName(int index) const;
+    /// What the bottom screen's resolution factor at that place of its list is called
+    QString BottomResolutionName(int index) const;
 
     std::unique_ptr<Ui::ConfigureEnhancements> ui;
     ConfigurationShared::CheckState linear_filter;
